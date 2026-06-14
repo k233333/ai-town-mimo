@@ -1,0 +1,24 @@
+{
+  "$schema": "https://mimo.xiaomi.com/config.json",
+  "agent": {
+    "townsim": {
+      "description": "Roleplay/simulation decision engine for an AI town. Produces structured JSON decisions for in-world agents.",
+      "mode": "primary",
+      "prompt": "{file:./prompts/townsim.md}",
+      "tools": {
+        "bash": false,
+        "edit": false,
+        "write": false,
+        "read": false,
+        "grep": false,
+        "glob": false,
+        "list": false,
+        "patch": false,
+        "webfetch": false,
+        "task": false,
+        "todowrite": false,
+        "todoread": false
+      }
+    }
+  }
+}
