@@ -12,11 +12,18 @@ import json
 
 from .models import Agent, Location, Memory
 
+_TAG_CN = {
+    "stranger": "陌生人",
+    "acquaintance": "熟人",
+    "friend": "朋友",
+    "rival": "对头",
+}
+
 ACTION_SCHEMA = (
     '{"action":"move|talk|wait",'
-    '"target":"<location id or agent name; omit for wait>",'
-    '"utterance":"<what you say if talking, else empty>",'
-    '"reason":"<short first-person reason>"}'
+    '"target":"<move 填地点英文 id；talk 填对方中文名字；wait 不填>",'
+    '"utterance":"<如果是 talk，用中文写你说的话；否则留空>",'
+    '"reason":"<用中文写一句第一人称的理由>"}'
 )
 
 
@@ -29,16 +36,22 @@ def build_decision_prompt(
     nearby: list[Agent],
     location_ids: list[str],
     memories: list[Memory],
+    locations: list[Location] | None = None,
 ) -> str:
     nearby_lines = (
         "\n".join(
-            f"  - {o.name} ({o.role}); your view: {agent.rel(o.id).tag}, "
-            f"sentiment {agent.rel(o.id).sentiment:+.2f}"
+            f"  - {o.name}（{o.role}）；你对TA的看法：{_TAG_CN.get(agent.rel(o.id).tag, agent.rel(o.id).tag)}，"
+            f"好感 {agent.rel(o.id).sentiment:+.2f}"
             for o in nearby
         )
-        or "  (nobody else is here)"
+        or "  （这里没有其他人）"
     )
-    mem_lines = "\n".join(f"  - {m.text}" for m in memories) or "  (nothing notable)"
+    mem_lines = "\n".join(f"  - {m.text}" for m in memories) or "  （暂无值得回忆的事）"
+
+    if locations:
+        loc_choices = "、".join(f"{loc.name}({loc.id})" for loc in locations)
+    else:
+        loc_choices = "、".join(location_ids)
 
     ctx = {
         "self": agent.name,
@@ -48,27 +61,27 @@ def build_decision_prompt(
         "locations": location_ids,
     }
 
-    return f"""Day {day}, {clock}. You are {agent.name}, a {agent.role} in a small town.
-Personality: {agent.persona}
-Background: {agent.backstory}
-Your goal: {agent.goal}
-Current mood: {agent.mood}; energy: {agent.energy:.2f}
+    return f"""现在是第{day}天 {clock}。你是{agent.name}，小镇上的一名{agent.role}。
+性格：{agent.persona}
+背景：{agent.backstory}
+你的目标：{agent.goal}
+当前心情：{agent.mood}；精力：{agent.energy:.2f}
 
-You are at "{location.name}" ({location.id}).
-Other people here:
+你正在「{location.name}」({location.id})。
+这里还有这些人：
 {nearby_lines}
 
-Relevant memories:
+你最近的相关记忆：
 {mem_lines}
 
-Town locations you can move to (use the id): {", ".join(location_ids)}
+你可以前往的地点（移动时请填括号里的英文 id）：{loc_choices}
 
-Decide your next single action, staying true to your personality, goal and relationships.
-- "talk" to someone present (set target to their name and write a natural utterance).
-- "move" to another location (set target to a location id).
-- "wait" to stay and observe.
+请根据你的性格、目标和人际关系，决定接下来的**一个**动作：
+- "talk"：和在场的某个人说话（target 填对方的中文名字，utterance 用中文写你要说的话）。
+- "move"：去另一个地点（target 填该地点的英文 id）。
+- "wait"：留在原地观察。
 
-<CTX>{json.dumps(ctx)}</CTX>
+<CTX>{json.dumps(ctx, ensure_ascii=False)}</CTX>
 
-Respond with ONLY this JSON (no prose, no code fences):
+只输出下面这个 JSON（不要任何解释、不要代码块围栏）：
 {ACTION_SCHEMA}"""

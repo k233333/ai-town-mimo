@@ -31,14 +31,17 @@ def register_interaction(
 
 
 # 极简情感判断（Phase 1）：基于措辞的正负倾向。Phase 2 可交给 LLM 打分。
+# 英文按单词匹配；中文无空格，按子串匹配。
 _POSITIVE = {"thanks", "great", "love", "friend", "happy", "good", "nice", "glad", "yes", "together"}
 _NEGATIVE = {"no", "hate", "stupid", "angry", "wrong", "stop", "annoying", "liar", "never"}
+_POSITIVE_CN = ("谢谢", "太好了", "喜欢", "朋友", "开心", "很好", "不错", "真好", "高兴", "一起", "欢迎", "乐意", "感谢", "愿意")
+_NEGATIVE_CN = ("讨厌", "愚蠢", "生气", "走开", "烦", "骗", "闭嘴", "滚", "别来", "敌人", "吵", "无聊")
 
 
 def sentiment_of(utterance: str) -> float:
     words = {w.strip(".,!?'\"").lower() for w in utterance.split()}
-    pos = len(words & _POSITIVE)
-    neg = len(words & _NEGATIVE)
+    pos = len(words & _POSITIVE) + sum(s in utterance for s in _POSITIVE_CN)
+    neg = len(words & _NEGATIVE) + sum(s in utterance for s in _NEGATIVE_CN)
     if pos == neg:
         return 0.05  # 普通寒暄也会略微增进关系
     return 0.12 if pos > neg else -0.15

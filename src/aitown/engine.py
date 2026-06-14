@@ -44,6 +44,9 @@ class Engine:
         self.store = store
         self.memory = memstream or MemoryStream()
         self.pending_events: list[Event] = []
+        # provider 可声明并发上限（如 Mimo 常驻服务）；None 表示不限。
+        limit = getattr(provider, "max_concurrency", None)
+        self._sem = asyncio.Semaphore(limit) if limit else None
 
     # ---------- 单个 agent 决策（在线程里跑，因为 provider 可能是阻塞子进程）----------
     def _decide(self, agent_id: str) -> Decision:
@@ -54,7 +57,8 @@ class Engine:
         query = f"{agent.goal} {loc.name} " + " ".join(o.name for o in nearby)
         mems = self.memory.retrieve(agent.id, query, w.tick, k=5)
         prompt = build_decision_prompt(
-            agent, loc, w.clock, w.day, w.tick, nearby, w.location_ids(), mems
+            agent, loc, w.clock, w.day, w.tick, nearby, w.location_ids(), mems,
+            locations=list(w.locations.values()),
         )
         try:
             raw = self.provider.complete(prompt)
@@ -67,7 +71,7 @@ class Engine:
             )
         except Exception as e:  # 回退到安全动作，保证长跑不中断
             log.warning("decision failed for %s: %s", agent_id, e)
-            return Decision(action="wait", reason="(fallback)")
+            return Decision(action="wait", reason="一时拿不定主意")
 
     # ---------- 执行一个决策，产生事件/记忆/关系更新 ----------
     def _apply(self, agent_id: str, d: Decision) -> None:
@@ -78,27 +82,27 @@ class Engine:
         if d.action == "move" and d.target in w.locations and d.target != loc_id:
             dest = w.locations[d.target]
             agent.location_id = dest.id
-            text = f"{agent.name} moved to {dest.name}."
+            text = f"{agent.name} 去了{dest.name}。"
             self._emit(Event(w.tick, "move", agent.id, dest.id, text=text))
-            self._remember(agent.id, "observation", f"I went to {dest.name}.", 1.0)
+            self._remember(agent.id, "observation", f"我去了{dest.name}。", 1.0)
 
         elif d.action == "talk":
             target = self._find_agent_here(agent, d.target)
             if target is not None:
-                utter = d.utterance or f"{agent.name} greets {target.name}."
-                text = f"{agent.name} → {target.name}: {utter}"
+                utter = d.utterance or f"{agent.name}向{target.name}打了个招呼。"
+                text = f"{agent.name} → {target.name}：{utter}"
                 self._emit(Event(w.tick, "talk", agent.id, loc_id, target_id=target.id, text=text))
                 delta = sentiment_of(utter)
                 register_interaction(agent, target, sentiment_delta=delta)
                 imp = 3.0 + abs(delta) * 10
-                self._remember(agent.id, "dialogue", f'I told {target.name}: "{utter}"', imp)
-                self._remember(target.id, "dialogue", f'{agent.name} said to me: "{utter}"', imp)
+                self._remember(agent.id, "dialogue", f'我对{target.name}说：“{utter}”', imp)
+                self._remember(target.id, "dialogue", f'{agent.name}对我说：“{utter}”', imp)
             else:
-                self._emit(Event(w.tick, "wait", agent.id, loc_id, text=f"{agent.name} looks around."))
+                self._emit(Event(w.tick, "wait", agent.id, loc_id, text=f"{agent.name}环顾四周。"))
 
         else:  # wait / 非法动作
-            note = d.reason or "waits a moment"
-            self._emit(Event(w.tick, "wait", agent.id, loc_id, text=f"{agent.name} {note}."))
+            note = d.reason or "歇一会儿"
+            self._emit(Event(w.tick, "wait", agent.id, loc_id, text=f"{agent.name}{note}。"))
 
     def _find_agent_here(self, agent, target_name):
         if not target_name:
@@ -116,14 +120,14 @@ class Engine:
         rivals = [r.other_id for r in agent.relationships.values() if r.tag == "rival"]
         bits = []
         if friends:
-            bits.append("getting closer to " + ", ".join(self._names(friends)))
+            bits.append("和" + "、".join(self._names(friends)) + "越来越亲近")
         if rivals:
-            bits.append("tension with " + ", ".join(self._names(rivals)))
+            bits.append("和" + "、".join(self._names(rivals)) + "有些紧张")
         if bits:
-            text = f"Lately: {'; '.join(bits)}."
+            text = f"最近：{'；'.join(bits)}。"
             self._remember(agent_id, "reflection", text, 6.0)
             self._emit(
-                Event(self.world.tick, "reflect", agent_id, agent.location_id, text=f"{agent.name} reflects: {text}")
+                Event(self.world.tick, "reflect", agent_id, agent.location_id, text=f"{agent.name}心想：{text}")
             )
 
     def _names(self, ids: list[str]) -> list[str]:
@@ -137,7 +141,7 @@ class Engine:
         if ev.type in ("move", "talk"):
             for witness in self.world.agents_at(ev.location_id, exclude=ev.actor_id):
                 if witness.id != ev.target_id:
-                    self._remember(witness.id, "observation", f"I saw: {ev.text}", 1.0)
+                    self._remember(witness.id, "observation", f"我看到：{ev.text}", 1.0)
 
     def _remember(self, agent_id: str, kind: str, text: str, importance: float) -> None:
         mem = Memory(agent_id, kind, text, self.world.tick, importance, self.world.tick)
@@ -150,8 +154,14 @@ class Engine:
         w = self.world
         ids = list(w.agents.keys())
 
-        # 并发收集所有决策（基于本 tick 开始时的世界快照）
-        decisions = await asyncio.gather(*(asyncio.to_thread(self._decide, aid) for aid in ids))
+        # 并发收集所有决策（基于本 tick 开始时的世界快照），受 provider 并发上限约束
+        async def _decide_async(aid: str) -> Decision:
+            if self._sem is None:
+                return await asyncio.to_thread(self._decide, aid)
+            async with self._sem:
+                return await asyncio.to_thread(self._decide, aid)
+
+        decisions = await asyncio.gather(*(_decide_async(aid) for aid in ids))
 
         # 顺序应用，保证状态变更一致
         for aid, d in zip(ids, decisions, strict=True):

@@ -33,6 +33,9 @@ CREATE TABLE IF NOT EXISTS events (
 class Store:
     def __init__(self, path: str | Path) -> None:
         self.path = str(path)
+        parent = Path(self.path).parent
+        if str(parent) not in ("", "."):
+            parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(self.path)
         self.conn.executescript(_SCHEMA)
         self.conn.commit()

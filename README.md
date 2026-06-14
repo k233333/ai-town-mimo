@@ -17,7 +17,28 @@
 - **持久化**：全部状态落 SQLite，进程重启可续跑。
 - **可视化**：FastAPI + 网页，2D 地图 + Agent 标记 + 实时事件/对话时间线（WebSocket）。
 
-## 安装
+> 界面、对话、事件、日志**全程中文**。
+
+## 一键启动（fork 到本地直接能用）
+
+把仓库 clone 下来后：
+
+- **Windows**：双击 `run.bat`（或在终端运行 `run.bat`）
+- **macOS / Linux**：`./run.sh`
+
+脚本会自动 `uv sync`、自动选择推理引擎（装了 `mimo` 就用免费通道，没装就用离线 mock），
+然后启动网页。打开 **http://127.0.0.1:8000** 即可。
+
+> ⚠️ **关于盘符（重要）**：本项目自己产生的所有数据（SQLite、日志）都写在
+> **仓库内的 `./data/` 目录**，用的是相对路径，不写任何固定盘符。
+> 所以只要把仓库放在 **D 盘**（例如 `D:\ai-town-mimo`）运行，数据就**只落在 D 盘**。
+> 也可以用环境变量 `AITOWN_DATA_DIR` 或 `--db` 显式指定路径，例如 `set AITOWN_DATA_DIR=D:\ai-town-data`。
+>
+> 注：MiMo Code CLI **工具本身**的缓存/日志默认在用户目录（Windows 一般在 C 盘）。
+> 那是 mimo 工具的行为、不是本项目写的。如需也挪到 D 盘，可在启动前设置它的数据目录环境变量
+> （例如把 `HOME` / `USERPROFILE` 指向 D 盘下的目录后再运行）。
+
+## 安装（手动方式）
 
 ```bash
 uv sync
@@ -29,10 +50,10 @@ LLM 默认用 Mimo 免费通道，需要先装 MiMo Code CLI（仓库自带 `.mi
 npm install -g @mimo-ai/cli   # 免费匿名通道，零配置
 ```
 
-## 运行
+## 运行（手动方式）
 
 ```bash
-# 1) 离线快速验证逻辑（不花 token）
+# 1) 离线快速验证逻辑（不花 token，也不需要装 mimo）
 uv run aitown --provider mock run --ticks 30
 
 # 2) 用 Mimo 免费通道驱动 + 网页可视化
@@ -42,6 +63,10 @@ uv run aitown --provider mimo serve --interval 3
 # 3) 用你自己的模型（Claude 中转 / 任意 OpenAI 兼容）
 export LLM_PROVIDER=openai LLM_BASE_URL=... LLM_API_KEY=... LLM_MODEL=...
 uv run aitown serve
+
+# 数据默认写到 ./data/world.db；想换盘/目录：
+#   export AITOWN_DATA_DIR=/path/to/data   （Windows: set AITOWN_DATA_DIR=D:\ai-town-data）
+#   或 uv run aitown --db D:\ai-town-data\world.db serve
 ```
 
 吞吐优化（长跑推荐）：先起一个常驻 Mimo 服务，决策走它复用，去掉每次进程启动开销：

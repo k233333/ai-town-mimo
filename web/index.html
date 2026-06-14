@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>AI Town · Mimo</title>
+<title>AI 小镇 · Mimo</title>
 <style>
   :root { --bg:#0f1320; --panel:#171c2e; --ink:#e7ecf5; --muted:#8a93a8; --line:#262d44; }
   * { box-sizing: border-box; }
@@ -33,20 +33,20 @@
 </head>
 <body>
 <header>
-  <h1>🏙️ AI Town</h1>
-  <span class="pill" id="provider">provider: …</span>
-  <span class="hud">Day <b id="day">–</b> · <b id="clock">––:––</b> · tick <b id="tick">–</b></span>
+  <h1>🏙️ AI 小镇</h1>
+  <span class="pill" id="provider">推理引擎：…</span>
+  <span class="hud">第 <b id="day">–</b> 天 · <b id="clock">––:––</b> · 回合 <b id="tick">–</b></span>
   <span style="flex:1"></span>
-  <button id="toggle">⏸ Pause</button>
+  <button id="toggle">⏸ 暂停</button>
 </header>
 <main>
   <section class="card">
-    <h2>Town Map</h2>
+    <h2>小镇地图</h2>
     <div id="mapWrap"><canvas id="map"></canvas></div>
     <div class="legend" id="legend"></div>
   </section>
   <section class="card">
-    <h2>Events &amp; Conversations</h2>
+    <h2>事件与对话</h2>
     <div id="timeline"></div>
   </section>
 </main>
@@ -134,7 +134,7 @@ function addEvents(events){
     const div=document.createElement("div");
     div.className="ev "+e.type;
     const who = nameOf[e.actor_id]||e.actor_id;
-    div.innerHTML=`<span class="t">tick ${e.tick}</span><br>${escapeHtml(e.text)}`;
+    div.innerHTML=`<span class="t">回合 ${e.tick}</span><br>${escapeHtml(e.text)}`;
     tl.appendChild(div);
   });
   while(tl.children.length>200) tl.removeChild(tl.firstChild);
@@ -160,13 +160,13 @@ function connect(){
 document.getElementById("toggle").onclick = async ()=>{
   running=!running;
   await fetch("/control/"+(running?"resume":"pause"),{method:"POST"});
-  document.getElementById("toggle").textContent = running?"⏸ Pause":"▶ Resume";
+  document.getElementById("toggle").textContent = running?"⏸ 暂停":"▶ 继续";
 };
 
 fetch("/state").then(r=>r.json()).then(s=>{
-  document.getElementById("provider").textContent = "provider: "+s.provider;
+  document.getElementById("provider").textContent = "推理引擎："+s.provider;
   running = s.running;
-  document.getElementById("toggle").textContent = running?"⏸ Pause":"▶ Resume";
+  document.getElementById("toggle").textContent = running?"⏸ 暂停":"▶ 继续";
 });
 resize(); connect();
 </script>

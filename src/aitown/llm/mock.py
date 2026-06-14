@@ -28,11 +28,11 @@ class MockProvider:
     def complete(self, prompt: str, *, temperature: float = 0.8) -> str:
         m = _CTX_RE.search(prompt)
         if not m:
-            return json.dumps({"action": "wait", "reason": "no context"})
+            return json.dumps({"action": "wait", "reason": "没有上下文"}, ensure_ascii=False)
         try:
             ctx = json.loads(m.group(1))
         except json.JSONDecodeError:
-            return json.dumps({"action": "wait", "reason": "bad context"})
+            return json.dumps({"action": "wait", "reason": "上下文解析失败"}, ensure_ascii=False)
 
         name = ctx.get("self", "?")
         tick = ctx.get("tick", 0)
@@ -45,18 +45,19 @@ class MockProvider:
         if nearby and r % 10 < 6:
             target = nearby[r % len(nearby)]
             openers = [
-                f"Hi {target}, how's your day going?",
-                f"{target}, did you hear what happened earlier?",
-                f"Good to see you, {target}!",
-                f"{target}, want to grab something together?",
+                f"{target}，今天过得怎么样？",
+                f"{target}，你听说刚才那件事了吗？",
+                f"很高兴见到你，{target}！",
+                f"{target}，要不要一起去喝一杯？",
             ]
             return json.dumps(
                 {
                     "action": "talk",
                     "target": target,
                     "utterance": openers[r % len(openers)],
-                    "reason": "someone nearby to socialize with",
-                }
+                    "reason": "身边有人，正好聊聊",
+                },
+                ensure_ascii=False,
             )
 
         # 否则在城里走动
@@ -66,8 +67,9 @@ class MockProvider:
                 {
                     "action": "move",
                     "target": others[r % len(others)],
-                    "reason": "explore the town",
-                }
+                    "reason": "去镇上转转",
+                },
+                ensure_ascii=False,
             )
 
-        return json.dumps({"action": "wait", "reason": "taking a moment"})
+        return json.dumps({"action": "wait", "reason": "歇一会儿"}, ensure_ascii=False)
